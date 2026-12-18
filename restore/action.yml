@@ -27,9 +27,28 @@ runs:
       id: toolchain
       shell: bash
       run: |
-        H=$(uv pip freeze \
-          | grep -iE '^(pytensor|numba|llvmlite|numpy)==' \
-          | sort | sha256sum | cut -c1-16)
+        # Manager-agnostic: read the versions from the interpreter of
+        # the live environment, not from a package manager's freeze
+        # format. uv, pip/venv, conda, and pixi all put a python on
+        # PATH whose environment holds the four packages, while
+        # conda- and pixi-managed builds render freeze output as
+        # file:// URLs, which the old `uv pip freeze | grep '=='`
+        # silently dropped, collapsing the hash to a constant
+        H=$(python - <<'PY' | sort | sha256sum | cut -c1-16
+        import numpy, numba, llvmlite, pytensor
+        for m in (numpy, numba, llvmlite, pytensor):
+            print(f"{m.__name__}={m.__version__}")
+        PY
+        )
+        # Fail loud, never key the cache on a constant: empty means
+        # the pipeline produced nothing, e3b0c44298fc1c14 is the
+        # sha256 of the empty string, under which every consumer
+        # would share one entry regardless of toolchain
+        if [ -z "$H" ] || [ "$H" = "e3b0c44298fc1c14" ]; then
+          echo "::error::toolchain hash empty or constant ('$H');"
+          echo "::error::refusing to key the cache on a constant"
+          exit 1
+        fi
         echo "hash=$H" >> "$GITHUB_OUTPUT"
 
     # Split-invariant cache: compiled modules are content-addressed
@@ -57,6 +76,9 @@ runs:
     - name: Record restored cache state
       id: cache-state
       shell: bash
+      env:
+        CACHE_PATH: ${{ inputs.path }}
       run: |
         touch compile-marker
-        echo "restored=$(ls ${{ inputs.path }}/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+        nbc=$(ls "$CACHE_PATH"/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+        echo "restored=${nbc}" >> "$GITHUB_OUTPUT"
