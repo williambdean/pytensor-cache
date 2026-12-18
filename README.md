@@ -173,6 +173,24 @@ Only `main` ever writes the cache, so feature-branch runs restore the newest
 published union and their fresh compiles are lost on failure — acceptable,
 because a cold run is correct and only main's cache lineage matters.
 
+## Related best practices (not provided here)
+
+The action only moves the compile cache around. Other test-suite
+speed practices that pair well with it are documented elsewhere;
+these links are pointers, not features of this repo:
+
+- Pruning redundant tests outright, before optimizing anything:
+  a pass that removed 310 redundant tests without losing coverage in
+  [test: remove 310 redundant tests without losing coverage
+  (pymc-labs/pymc-marketing PR #3403)](https://github.com/pymc-labs/pymc-marketing/pull/3403).
+- Mocking `pm.sample` with prior draws for structural tests:
+  [`pymc.testing` API docs
+  (pymc)](https://www.pymc.io/projects/docs/en/stable/api/testing.html).
+- Parallelizing tests within one job:
+  [pytest-xdist docs](https://pytest-xdist.readthedocs.io/en/stable/).
+- Sharding tests across CI jobs:
+  [pytest-split](https://github.com/jerrybaby42/pytest-split).
+
 ## License
 
 [MIT](LICENSE)
