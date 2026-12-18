@@ -107,7 +107,9 @@ runs:
         done
         shopt -u nullglob
         count=$(ls -A "$CACHE_PATH" | wc -l | tr -d ' ')
-        nbc=$(ls "$CACHE_PATH"/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+        # || true: composite steps run bash -e -o pipefail, and a
+        # missing numba dir must reach the guard below, not abort
+        nbc=$(ls "$CACHE_PATH"/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ' || true)
         echo "union: ${count} entries, ${nbc} numba objects"
         echo "combined=${nbc}" >> "$GITHUB_OUTPUT"
         if [ "${nbc}" -eq 0 ]; then

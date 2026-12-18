@@ -34,7 +34,7 @@ runs:
         # conda- and pixi-managed builds render freeze output as
         # file:// URLs, which the old `uv pip freeze | grep '=='`
         # silently dropped, collapsing the hash to a constant
-        H=$(python - <<'PY' | sort | sha256sum | cut -c1-16
+        H=$(python - <<'PY' | sort | sha256sum | cut -c1-16 || true
         import numpy, numba, llvmlite, pytensor
         for m in (numpy, numba, llvmlite, pytensor):
             print(f"{m.__name__}={m.__version__}")
@@ -80,5 +80,7 @@ runs:
         CACHE_PATH: ${{ inputs.path }}
       run: |
         touch compile-marker
-        nbc=$(ls "$CACHE_PATH"/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+        # || true: composite steps run bash -e -o pipefail, and a
+        # missing numba dir on a cold cache must read as 0, not abort
+        nbc=$(ls "$CACHE_PATH"/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ' || true)
         echo "restored=${nbc}" >> "$GITHUB_OUTPUT"
