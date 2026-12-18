@@ -1,0 +1,144 @@
+name: Combine PyTensor compile cache slices
+description:
+  The single cache writer. Downloads every group's slice, unions
+  them over the current cache entry, and publishes under a
+  run-suffixed key, so a save can never conflict with the entry
+  restores are reading. Lives in the same repo version as restore
+  and save, so the cache format cannot drift between them.
+
+inputs:
+  artifact-pattern:
+    description: Pattern matching the slice artifacts uploaded by save
+    required: true
+  python-version:
+    description: Python version the cache is keyed on
+    required: true
+  path:
+    description: Path to the PyTensor/numba compile cache directory (e.g. base_compiledir)
+    required: false
+    default: .pytensor
+  toolchain-hash:
+    description: Toolchain hash to key on; defaults to the hash each slice recorded
+    required: false
+    default: ''
+  save:
+    description: Whether to publish the union and sweep superseded entries
+    required: false
+    default: true
+
+outputs:
+  hash:
+    description: Toolchain hash the union was keyed on
+    value: ${{ steps.toolchain.outputs.hash }}
+  combined:
+    description: Number of numba objects in the published union
+    value: ${{ steps.union.outputs.combined }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download group snapshots
+      # Pin to the same commit the lockfile records for
+      # actions/download-artifact@v8.0.2; zizmor does not extend the
+      # workflow lockfile's coverage into local actions
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ inputs.artifact-pattern }}
+        path: parts
+
+    - name: Read toolchain hash
+      id: toolchain
+      shell: bash
+      env:
+        TOOLCHAIN_HASH: ${{ inputs.toolchain-hash }}
+      run: |
+        if [ -n "$TOOLCHAIN_HASH" ]; then
+          H=$TOOLCHAIN_HASH
+        else
+          # Each snapshot ships the toolchain hash its producing job
+          # computed post-install, so combine keys on what the jobs
+          # actually ran, not on its own (absent) environment
+          shopt -s nullglob
+          for t in parts/*/pytensor-cache.tgz; do
+            rm -rf part-hash && mkdir -p part-hash
+            tar xzf "$t" -C part-hash && break
+          done
+          shopt -u nullglob
+          H=$(head -1 part-hash/toolchain-hash.txt 2>/dev/null || true)
+        fi
+        # Never key the cache on a constant: empty means no slice
+        # carried a hash, e3b0c44298fc1c14 is the sha256 of the empty
+        # string, which would key every consumer on the same entry
+        if [ -z "$H" ] || [ "$H" = "e3b0c44298fc1c14" ]; then
+          echo "::error::no usable toolchain hash; refusing a constant key"
+          exit 1
+        fi
+        echo "hash=$H" >> "$GITHUB_OUTPUT"
+
+    # Split-invariant cache: the union over all groups covers the
+    # whole suite, so the key carries only the toolchain, never the
+    # group. Same key format restore reads, defined in this repo
+    # version, so the writer and the readers cannot drift apart.
+    - name: Restore current union for this toolchain
+      # Pin to the same commit the lockfile records for
+      # actions/cache@v6.1.0; zizmor does not extend the workflow
+      # lockfile's coverage into local actions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-${{ steps.toolchain.outputs.hash }}-${{ github.run_id }}
+        restore-keys: |
+          pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-${{ steps.toolchain.outputs.hash }}-
+
+    - name: Union group snapshots
+      id: union
+      shell: bash
+      env:
+        CACHE_PATH: ${{ inputs.path }}
+      run: |
+        # Snapshots store members relative to the cache directory
+        # (save writes ./...), so extract into the cache path itself;
+        # extracting at the workspace root would nest or misplace the
+        # files whenever path is not the workspace-relative default
+        mkdir -p "$CACHE_PATH"
+        shopt -s nullglob
+        for t in parts/*/pytensor-cache.tgz; do
+          tar xzf "$t" -C "$CACHE_PATH"
+        done
+        shopt -u nullglob
+        count=$(ls -A "$CACHE_PATH" | wc -l | tr -d ' ')
+        nbc=$(ls "$CACHE_PATH"/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+        echo "union: ${count} entries, ${nbc} numba objects"
+        echo "combined=${nbc}" >> "$GITHUB_OUTPUT"
+        if [ "${nbc}" -eq 0 ]; then
+          echo "::error::union is empty; refusing to publish a cache PyTensor cannot read"
+          exit 1
+        fi
+
+    - name: Save combined PyTensor compile cache
+      if: ${{ inputs.save }}
+      # Pin to the same commit the lockfile records for
+      # actions/cache@v6.1.0; zizmor does not extend the workflow
+      # lockfile's coverage into local actions
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-${{ steps.toolchain.outputs.hash }}-${{ github.run_id }}
+
+    # Sweeps every entry under the os + python prefix, older
+    # toolchain hashes included: after a bump the old entry holds
+    # objects no fresh install runs, so keeping it is dead weight
+    - name: Delete superseded cache entries
+      if: ${{ inputs.save }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEEP_KEY: pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-${{ steps.toolchain.outputs.hash }}-${{ github.run_id }}
+        KEY_PREFIX: pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-
+      run: |
+        gh cache list \
+          --key "$KEY_PREFIX" \
+          --json key -R "$GITHUB_REPOSITORY" --limit 100 \
+          | jq -r --arg keep "$KEEP_KEY" '.[].key | select(. != $keep)' \
+          | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY" \
+          || echo "::warning::cache cleanup skipped (delete failed or raced)"

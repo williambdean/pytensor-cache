@@ -21,16 +21,21 @@ runs:
     - name: Snapshot PyTensor compile cache
       shell: bash
       env:
+        CACHE_PATH: ${{ inputs.path }}
         TOOLCHAIN_HASH: ${{ inputs.toolchain-hash }}
       run: |
         # Archive only what this job compiled (files newer than the
         # pre-test marker); combine unions these slices on top of the
         # previous entry, so re-uploading restored contents would
-        # multiply artifact size by 12
-        echo "$TOOLCHAIN_HASH" > toolchain-hash.txt
-        { find ${{ inputs.path }} -type f -newer compile-marker -print0
-          printf '%s\0' toolchain-hash.txt
-        } | tar czf pytensor-cache.tgz --null -T -
+        # multiply artifact size by 12. Members are stored relative
+        # to the cache directory (the hash file lives inside it, and
+        # find picks it up) so combine can extract them into the
+        # same path it was given, whatever it is
+        mkdir -p "$CACHE_PATH"
+        echo "$TOOLCHAIN_HASH" > "$CACHE_PATH/toolchain-hash.txt"
+        cd "$CACHE_PATH"
+        { find . -type f -newer "$GITHUB_WORKSPACE/compile-marker" -print0
+        } | tar czf "$GITHUB_WORKSPACE/pytensor-cache.tgz" --null -T -
 
     - name: Upload PyTensor compile cache slice
       # Pin to the same commit the lockfile records for actions/upload-artifact@v7.0.2;
