@@ -1,0 +1,9 @@
+# zizmor config; see https://docs.zizmor.sh/configuration/
+rules:
+  # The examples dogfood the local actions with the classic
+  # `uses: ./<dir>` syntax, which actionlint (the other CI gate here)
+  # validates; GitHub's newer `$/` self-repository syntax is not yet
+  # accepted by actionlint, so this advisory stays off until then
+  self-repository:
+    ignore:
+      - "examples.yml"

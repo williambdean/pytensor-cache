@@ -22,9 +22,9 @@ inputs:
     required: false
     default: ''
   save:
-    description: Whether to publish the union and sweep superseded entries
+    description: Whether to publish the union and sweep superseded entries ('true' or 'false')
     required: false
-    default: true
+    default: 'true'
 
 outputs:
   hash:
@@ -118,7 +118,9 @@ runs:
         fi
 
     - name: Save combined PyTensor compile cache
-      if: ${{ inputs.save }}
+      # inputs.<bool> is stringified by the inputs context, so gate
+      # on the string, never on truthiness of "false"
+      if: inputs.save == 'true'
       # Pin to the same commit the lockfile records for
       # actions/cache@v6.1.0; zizmor does not extend the workflow
       # lockfile's coverage into local actions
@@ -131,7 +133,7 @@ runs:
     # toolchain hashes included: after a bump the old entry holds
     # objects no fresh install runs, so keeping it is dead weight
     - name: Delete superseded cache entries
-      if: ${{ inputs.save }}
+      if: inputs.save == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

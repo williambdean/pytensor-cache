@@ -1,0 +1,12 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Held back a week so Dependabot does not ship an action release
+    # into CI the day it publishes; zizmor's dependabot-cooldown
+    # audit requires this to be explicit
+    cooldown:
+      default-days: 7

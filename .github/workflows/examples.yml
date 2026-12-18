@@ -19,7 +19,10 @@ jobs:
   pytest-plain:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       - name: Install pytensor and numpy
         run: |
@@ -44,7 +47,7 @@ jobs:
         env:
           RESTORED: ${{ steps.pytensor-cache.outputs.restored }}
         run: |
-          after=$(ls .pytensor/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+          after=$(find .pytensor/numba -name '*.nbc' 2>/dev/null | wc -l | tr -d ' ')
           before=${RESTORED:-0}
           echo "restored numba objects: $before"
           echo "fresh numba compiles:   $((after - before))"
@@ -58,7 +61,10 @@ jobs:
   pytest-xdist:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       - name: Install pytensor and numpy
         run: |
@@ -83,7 +89,7 @@ jobs:
         env:
           RESTORED: ${{ steps.pytensor-cache.outputs.restored }}
         run: |
-          after=$(ls .pytensor/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+          after=$(find .pytensor/numba -name '*.nbc' 2>/dev/null | wc -l | tr -d ' ')
           before=${RESTORED:-0}
           echo "restored numba objects: $before"
           echo "fresh numba compiles:   $((after - before))"
@@ -100,7 +106,10 @@ jobs:
       matrix:
         group: [1, 2]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       - name: Install pytensor and numpy
         run: |
@@ -126,7 +135,7 @@ jobs:
         env:
           RESTORED: ${{ steps.pytensor-cache.outputs.restored }}
         run: |
-          after=$(ls .pytensor/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+          after=$(find .pytensor/numba -name '*.nbc' 2>/dev/null | wc -l | tr -d ' ')
           before=${RESTORED:-0}
           echo "restored numba objects: $before"
           echo "fresh numba compiles:   $((after - before))"
@@ -140,7 +149,10 @@ jobs:
   unittest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       - name: Install pytensor and numpy
         run: |
@@ -165,7 +177,7 @@ jobs:
         env:
           RESTORED: ${{ steps.pytensor-cache.outputs.restored }}
         run: |
-          after=$(ls .pytensor/numba/*.nbc 2>/dev/null | wc -l | tr -d ' ')
+          after=$(find .pytensor/numba -name '*.nbc' 2>/dev/null | wc -l | tr -d ' ')
           before=${RESTORED:-0}
           echo "restored numba objects: $before"
           echo "fresh numba compiles:   $((after - before))"
@@ -189,7 +201,10 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Combine style snapshots
         id: pytensor-cache-combine
         uses: ./combine

@@ -65,7 +65,7 @@ pixi environments alike.
 | `python-version` | yes | none | Python version the cache is keyed on |
 | `path` | no | `.pytensor` | Path to the PyTensor/numba compile cache directory (`base_compiledir`) |
 | `toolchain-hash` | no | read from slices | Toolchain hash to key the cache on; defaults to the hash each slice recorded |
-| `save` | no | `true` | Whether to publish the union and sweep superseded entries |
+| `save` | no | `'true'` | Whether to publish the union and sweep superseded entries (`'true'` or `'false'`) |
 
 | Output | Description |
 | --- | --- |

@@ -11,7 +11,10 @@ jobs:
   actionlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: actionlint
         run: |
           if command -v actionlint >/dev/null 2>&1; then
@@ -20,3 +23,18 @@ jobs:
             echo "actionlint not installed; falling back to a yaml parse check"
             python -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml') + glob.glob('*/action.yml')]"
           fi
+
+  zizmor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Pinned version; bump by hand when a newer zizmor is validated
+      # locally. zizmor exits non-zero when it has findings, so any
+      # reported audit fails this job by default
+      - name: zizmor
+        run: |
+          pipx install zizmor==1.33.1
+          zizmor --no-progress --color never .
