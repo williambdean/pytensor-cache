@@ -85,7 +85,7 @@ test job:
   id: pytensor-cache
   # Pin by commit SHA, not by the mutable tag; see
   # "Pin by commit SHA" below
-  uses: williambdean/pytensor-cache/restore@0f7045205094db0bd198ed9ede5ebcae261cedb1 # v0.3.0
+  uses: williambdean/pytensor-cache/restore@f44a0a3d4577eb59b66f18a361380d7172e43a09 # v0.3.1
   with:
     python-version: ${{ matrix.python-version }}
 - name: Run tests
@@ -101,7 +101,7 @@ test job:
     echo "fresh numba compiles:   $((after - before))"
 - name: Save PyTensor compile cache slice
   if: success()
-  uses: williambdean/pytensor-cache/save@0f7045205094db0bd198ed9ede5ebcae261cedb1 # v0.3.0
+  uses: williambdean/pytensor-cache/save@f44a0a3d4577eb59b66f18a361380d7172e43a09 # v0.3.1
   with:
     toolchain-hash: ${{ steps.pytensor-cache.outputs.hash }}
     artifact-name: pytensor-cache-py${{ matrix.python-version }}-${{ matrix.group }}
@@ -120,7 +120,7 @@ combine_pytensor_cache:
   steps:
     - name: Combine group snapshots
       id: pytensor-cache-combine
-      uses: williambdean/pytensor-cache/combine@0f7045205094db0bd198ed9ede5ebcae261cedb1 # v0.3.0
+      uses: williambdean/pytensor-cache/combine@f44a0a3d4577eb59b66f18a361380d7172e43a09 # v0.3.1
       with:
         artifact-pattern: pytensor-cache-py3.14-*
         python-version: "3.14"
