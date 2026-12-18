@@ -128,8 +128,10 @@ jobs:
         run: |
           echo "restored numba objects: $RESTORED"
       - name: Run tests
+        env:
+          GROUP: ${{ matrix.group }}
         run: |
-          pytest examples/pytest-split --splits 2 --group ${{ matrix.group }}
+          pytest examples/pytest-split --splits 2 --group "$GROUP"
       - name: Report PyTensor compile delta
         if: always()
         env:

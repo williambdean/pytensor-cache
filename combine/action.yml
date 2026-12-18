@@ -1,10 +1,11 @@
 name: Combine PyTensor compile cache slices
 description:
-  The single cache writer. Downloads every group's slice, unions
-  them over the current cache entry, and publishes under a
-  run-suffixed key, so a save can never conflict with the entry
-  restores are reading. Lives in the same repo version as restore
-  and save, so the cache format cannot drift between them.
+  The single cache writer. Downloads every group's slice, validates
+  each slice member before extraction, unions them over the current
+  cache entry, and publishes under a run-suffixed key, so a save can
+  never conflict with the entry restores are reading. Lives in the
+  same repo version as restore and save, so the cache format cannot
+  drift between them.
 
 inputs:
   artifact-pattern:
@@ -57,20 +58,31 @@ runs:
         else
           # Each snapshot ships the toolchain hash its producing job
           # computed post-install, so combine keys on what the jobs
-          # actually ran, not on its own (absent) environment
+          # actually ran, not on its own (absent) environment. The
+          # member is read straight out of the tarball through the
+          # same validated path as extraction, so there is no scratch
+          # dir that partial extractions could leave mixed
           shopt -s nullglob
           for t in parts/*/pytensor-cache.tgz; do
-            rm -rf part-hash && mkdir -p part-hash
-            tar xzf "$t" -C part-hash && break
+            H=$(python "$GITHUB_ACTION_PATH/extract.py" --hash "$t") \
+              || true
+            if [ -n "$H" ]; then break; fi
           done
           shopt -u nullglob
-          H=$(head -1 part-hash/toolchain-hash.txt 2>/dev/null || true)
         fi
         # Never key the cache on a constant: empty means no slice
         # carried a hash, e3b0c44298fc1c14 is the sha256 of the empty
         # string, which would key every consumer on the same entry
         if [ -z "$H" ] || [ "$H" = "e3b0c44298fc1c14" ]; then
           echo "::error::no usable toolchain hash; refusing a constant key"
+          exit 1
+        fi
+        # 16 hex chars is the format restore computes; a malformed
+        # recorded hash fails here instead of keying an entry no
+        # restore can ever match while the sweep wipes the older good
+        # entries under the prefix
+        if ! echo "$H" | grep -Eq '^[0-9a-f]{16}$'; then
+          echo "::error::toolchain hash is not 16 hex chars ('$H')"
           exit 1
         fi
         echo "hash=$H" >> "$GITHUB_OUTPUT"
@@ -103,7 +115,14 @@ runs:
         mkdir -p "$CACHE_PATH"
         shopt -s nullglob
         for t in parts/*/pytensor-cache.tgz; do
-          tar xzf "$t" -C "$CACHE_PATH"
+          # extract.py checks every member against an allowlist
+          # (relative paths inside the cache dir, regular files and
+          # directories only) and extracts with tarfile's 'data'
+          # filter, so absolute paths, '..', links, and special
+          # members are rejected before anything is written; the
+          # published cache is executable content for later runs, so
+          # its contents are never left to system tar defaults
+          python "$GITHUB_ACTION_PATH/extract.py" "$t" "$CACHE_PATH"
         done
         shopt -u nullglob
         count=$(ls -A "$CACHE_PATH" | wc -l | tr -d ' ')
@@ -140,9 +159,20 @@ runs:
         KEEP_KEY: pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-${{ steps.toolchain.outputs.hash }}-${{ github.run_id }}
         KEY_PREFIX: pytensor-compiled-${{ runner.os }}-py${{ inputs.python-version }}-
       run: |
-        gh cache list \
+        # A failed list call must not silently skip the sweep: under
+        # the old single-pipeline form, gh failing left xargs nothing
+        # and the whole thing exited 0. A delete failing for one key
+        # is still only a warning; that is the known race
+        if ! keys=$(gh cache list \
           --key "$KEY_PREFIX" \
           --json key -R "$GITHUB_REPOSITORY" --limit 100 \
-          | jq -r --arg keep "$KEEP_KEY" '.[].key | select(. != $keep)' \
-          | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY" \
-          || echo "::warning::cache cleanup skipped (delete failed or raced)"
+          | jq -r --arg keep "$KEEP_KEY" '.[].key | select(. != $keep)')
+        then
+          echo "::error::gh cache list failed; sweep skipped"
+          exit 1
+        fi
+        while IFS= read -r key; do
+          [ -n "$key" ] || continue
+          gh cache delete -R "$GITHUB_REPOSITORY" "$key" \
+            || echo "::warning::cache delete failed for $key (raced?)"
+        done <<<"$keys"
