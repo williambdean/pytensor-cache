@@ -21,22 +21,29 @@ env:
 steps:
   - name: Restore PyTensor compile cache
     id: pytensor-cache
-    uses: williambdean/pytensor-cache/restore@v0.2.0
+    uses: williambdean/pytensor-cache/restore@v0.3.0
     with:
       python-version: "3.13"
   - name: Run tests
     run: pytest examples/pytest-split --splits 2 --group ${{ matrix.group }}
   - name: Save PyTensor compile cache slice
-    uses: williambdean/pytensor-cache/save@v0.2.0
+    uses: williambdean/pytensor-cache/save@v0.3.0
     with:
       toolchain-hash: ${{ steps.pytensor-cache.outputs.hash }}
       artifact-name: pytensor-cache-py3.13-split-${{ matrix.group }}
 ```
 
-This repo's own CI runs the same pair with `uses: ./restore` and
-`uses: ./save`; see the `pytest-split` job in
-`.github/workflows/examples.yml`. Without a durations file the split
+This repo's own CI runs the same pipeline with `uses: ./restore`,
+`uses: ./save`, and `uses: ./combine`; see the `pytest-split` and
+`combine_pytensor_cache` jobs in `.github/workflows/examples.yml`.
+ Without a durations file the split
 is by collection order, which is enough for the example.
+
+Restore and save alone never produce a cross-run hit: restores
+read only `actions/cache` entries, and the union a later run can
+hit is published only by the single-writer combine job. Add one
+combine job consuming the slice pattern with the `combine`
+action; see the root README for its inputs.
 
 ## What is deliberately not part of the action
 
